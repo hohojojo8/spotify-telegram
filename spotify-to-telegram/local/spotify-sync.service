@@ -1,0 +1,16 @@
+[Unit]
+Description=Spotify playlist to Telegram
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/spotify-bot
+EnvironmentFile=%h/spotify-bot/.env
+ExecStart=%h/spotify-bot/venv/bin/python %h/spotify-bot/sync.py
+ExecStart=/usr/bin/sleep 60
+ExecStart=%h/spotify-bot/venv/bin/python %h/spotify-bot/backup.py
+TimeoutStartSec=30min
+# اگر اجرا شکست خورد (پروکسی خاموش، قطعی اینترنت) هر ۲۰ دقیقه دوباره تلاش کن.
+# توجه: این دو خط روی سیستم من تست نشده؛ اگر مشکلی ایجاد کردند، حذفشان کن.
+Restart=on-failure
+RestartSec=20min

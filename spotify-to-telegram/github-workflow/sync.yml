@@ -1,0 +1,69 @@
+# این فایل را در ریپوی «زنده» به این مسیر کپی کن:  .github/workflows/sync.yml
+# (عمداً در ریپوی مستندات داخل پوشه‌ی github-workflow گذاشته شده تا اینجا ناخواسته اجرا نشود)
+
+name: Spotify to Telegram
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"      # هر ۶ ساعت، دقیقه‌ی ۱۷، به وقت UTC (تهران: حدود ۰۳:۴۷، ۰۹:۴۷، ۱۵:۴۷، ۲۱:۴۷)
+  workflow_dispatch:            # اجرای دستی از تب Actions
+    inputs:
+      resend:
+        description: "Spotify links or IDs to send again (separated by spaces)"
+        required: false
+        default: ""
+      resend_last:
+        description: "Send again the last N tracks of the playlist (for example 30)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write               # برای commit کردن seen.json
+
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: Run sync
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+          PLAYLIST_ID: ${{ secrets.PLAYLIST_ID }}
+          REPLY_TO: ${{ secrets.REPLY_TO }}        # اختیاری
+          MENTION: ${{ secrets.MENTION }}          # اختیاری
+          RESEND: ${{ github.event.inputs.resend }}
+          RESEND_LAST: ${{ github.event.inputs.resend_last }}
+        run: python sync.py
+
+      - name: Wait for DeezerMusicBot to post the files
+        if: always()
+        run: sleep 60
+
+      - name: Backup audio to second channel
+        if: always()
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          SOURCE_CHAT_ID: ${{ secrets.SOURCE_CHAT_ID }}
+          BACKUP_CHAT_ID: ${{ secrets.BACKUP_CHAT_ID }}
+        run: python backup.py
+
+      - name: Save state
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add seen.json
+          git diff --cached --quiet || (git commit -m "update seen" && git push)
